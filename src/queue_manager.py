@@ -1,4 +1,4 @@
-"""FIFO candidate queue with deduplication by registrable domain."""
+"""FIFO candidate queue with deduplication by hostname."""
 import csv
 import json
 
@@ -6,7 +6,7 @@ from urllib.parse import urlencode
 from datetime import datetime, timezone
 from pathlib import Path
 
-from .normalizer import normalize_domain
+from .normalizer import normalize_hostname
 from .storage import connect
 
 
@@ -17,7 +17,7 @@ def add_observation(
     source_url: str | None = None,
     notes: str = "",
 ) -> tuple[str, bool]:
-    domain = normalize_domain(raw_url)
+    domain = normalize_hostname(raw_url)
     if domain is None:
         raise ValueError("Input is not a valid public domain/URL.")
 
@@ -62,7 +62,7 @@ def list_queue(database_path: Path, limit: int = 50) -> list[dict]:
 
 
 def get_candidate_details(database_path: Path, raw_domain: str):
-    domain = normalize_domain(raw_domain)
+    domain = normalize_hostname(raw_domain)
     if domain is None:
         raise ValueError("Domain tidak valid.")
 
@@ -203,7 +203,7 @@ def ingest_netlas_results(
             None,
         )
 
-        domain = normalize_domain(raw_host) if raw_host else None
+        domain = normalize_hostname(raw_host) if raw_host else None
 
         if domain is None:
             skipped += 1

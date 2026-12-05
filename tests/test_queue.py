@@ -1,24 +1,103 @@
+
 from pathlib import Path
 
-from src.queue_manager import add_observation, list_queue
+from src.queue_manager import (
+    add_observation,
+    ingest_netlas_results,
+    list_queue,
+)
 
 
-def test_fifo_deduplicates_registered_domain_and_keeps_sources(tmp_path: Path):
+def test_fifo_deduplicates_same_hostname_but_keeps_subdomains_separate(
+    tmp_path: Path,
+):
     database = tmp_path / "test.db"
 
-    domain, is_new = add_observation(
-        database, "https://www.example.com/a", "source-a"
+    hostname, is_new = add_observation(
+        database,
+        "https://www.example.com/a",
+        "source-a",
     )
-    assert domain == "example.com"
+
+    assert hostname == "www.example.com"
     assert is_new is True
 
-    domain, is_new = add_observation(
-        database, "http://example.com/b", "source-b"
+    hostname, is_new = add_observation(
+        database,
+        "http://www.example.com/b",
+        "source-b",
     )
-    assert domain == "example.com"
+
+    assert hostname == "www.example.com"
     assert is_new is False
 
+    hostname, is_new = add_observation(
+        database,
+        "https://example.com/a",
+        "source-c",
+    )
+
+    assert hostname == "example.com"
+    assert is_new is True
+
     queue = list_queue(database)
-    assert len(queue) == 1
-    assert queue[0]["domain"] == "example.com"
-    assert queue[0]["status"] == "QUEUED"
+
+    assert len(queue) == 2
+    assert queue[0]["domain"] == "www.example.com"
+    assert queue[1]["domain"] == "example.com"
+
+
+def test_netlas_ingestion_preserves_pages_dev_subdomains(
+    tmp_path: Path,
+):
+    database = tmp_path / "test.db"
+
+    payload = {
+        "items": [
+            {
+                "highlight": {"host": "alpha.pages.dev"},
+                "data": {
+                    "uri": "https://alpha.pages.dev:443/",
+                    "ip": "192.0.2.1",
+                },
+            },
+            {
+                "highlight": {"host": "beta.pages.dev"},
+                "data": {
+                    "uri": "https://beta.pages.dev:443/",
+                    "ip": "192.0.2.2",
+                },
+            },
+            {
+                "highlight": {"host": "alpha.pages.dev"},
+                "data": {
+                    "uri": "https://alpha.pages.dev:443/about",
+                    "ip": "192.0.2.1",
+                },
+            },
+        ]
+    }
+
+    result = ingest_netlas_results(
+        database_path=database,
+        payload=payload,
+        query="test query",
+        start=0,
+        save=True,
+    )
+
+    assert result["domains"] == [
+        "alpha.pages.dev",
+        "beta.pages.dev",
+    ]
+
+    assert result["eligible"] == 2
+    assert result["skipped"] == 0
+    assert result["saved_new"] == 2
+    assert result["saved_existing"] == 1
+
+    queue = list_queue(database)
+
+    assert len(queue) == 2
+    assert queue[0]["domain"] == "alpha.pages.dev"
+    assert queue[1]["domain"] == "beta.pages.dev"
