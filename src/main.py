@@ -193,10 +193,11 @@ def main() -> int:
         print("\nSemua kandidat berstatus belum terverifikasi.")
         return 0
 
-      # VirusTotal domain lookup
+    
+    # VirusTotal domain lookup
     if args.command == "virustotal-domain":
         try:
-            client = VirusTotalClient()
+            client = VirusTotalClient(settings.virustotal_api_key)
             report = client.get_domain_report(args.domain)
 
             stats = report.get("last_analysis_stats") or {}
@@ -212,19 +213,22 @@ def main() -> int:
 
             print("\nVirusTotal Domain Report")
             print("=" * 35)
-            print(f"Domain       : {report['domain']}")
-            print(f"Reputation   : {report['reputation']}")
-            print(f"Malicious    : {stats.get('malicious', 0)}")
-            print(f"Suspicious   : {stats.get('suspicious', 0)}")
-            print(f"Harmless     : {stats.get('harmless', 0)}")
-            print(f"Undetected   : {stats.get('undetected', 0)}")
-            print(f"Last analysis: {formatted_date}")
-            print(f"Source       : {report['source_url']}")
-            print("Status       : UNVERIFIED")
+            print(f"Requested hostname: {args.domain}")
+            print(f"VT reported domain: {report.get('domain')}")
+            print(f"Reputation         : {report.get('reputation')}")
+            print(f"Malicious          : {stats.get('malicious', 0)}")
+            print(f"Suspicious         : {stats.get('suspicious', 0)}")
+            print(f"Harmless           : {stats.get('harmless', 0)}")
+            print(f"Undetected         : {stats.get('undetected', 0)}")
+            print(f"Last analysis      : {formatted_date}")
+            print(f"Source             : {report['source_url']}")
+            print("Status             : UNVERIFIED")
 
             if args.save:
                 notes = json.dumps(
                     {
+                        "requested_hostname": args.domain,
+                        "reported_domain": report.get("domain"),
                         "reputation": report.get("reputation"),
                         "last_analysis_stats": stats,
                         "categories": report.get("categories", {}),
@@ -235,20 +239,20 @@ def main() -> int:
                     sort_keys=True,
                 )
 
-                domain, is_new = add_observation(
+                hostname, is_new = add_observation(
                     settings.database_path,
-                    report["domain"],
+                    args.domain,
                     "virustotal",
                     report["source_url"],
                     notes,
                 )
 
                 print("\nEvidence berhasil diproses.")
-                print(f"Domain        : {domain}")
+                print(f"Hostname       : {hostname}")
                 print(
-                    "Kandidat baru : Ya"
+                    "Kandidat baru  : Ya"
                     if is_new
-                    else "Kandidat baru : Tidak (sudah ada)"
+                    else "Kandidat baru  : Tidak (sudah ada)"
                 )
 
             else:
