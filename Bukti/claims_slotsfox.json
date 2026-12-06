@@ -1,0 +1,40 @@
+{
+  "submission_id": "slotsfox-20261206-manual-draft-v2",
+  "team": "davidkhasbiya",
+  "seed_domain": "www.slotsfox.com",
+  "category_claim": "judol",
+  "found_at": "2026-12-06T10:10:38+07:00",
+  "claims": [
+    {
+      "item_code": "EVID_KEYWORD",
+      "evidence_page": 3
+    },
+    {
+      "item_code": "EVID_FINGERPRINT",
+      "evidence_page": 4
+    }
+  ],
+  "tools_used": [
+    "Python ssl/socket",
+    "PowerShell DNS",
+    "HTTP response-header capture",
+    "Netlas",
+    "VirusTotal",
+    "SQLite evidence queue"
+  ],
+  "ai_used": [
+    {
+      "provider": "OpenAI",
+      "model": "GPT-6",
+      "channel": "ChatGPT",
+      "purpose": "Bantuan interpretasi bukti dan penyusunan dossier; kesimpulan dikualifikasi dan ditinjau manual."
+    },
+    {
+      "provider": "Netra Runtime",
+      "model": "deepseek/deepseek-v4.1-flash:uncensored",
+      "channel": "API",
+      "purpose": "Analisis dicoba tetapi request terakhir gagal HTTP 503 karena timeout kapasitas; tidak diperlakukan sebagai analisis selesai."
+    }
+  ],
+  "contact": ""
+}

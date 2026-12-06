@@ -16,6 +16,7 @@ from .queue_manager import (
     ingest_netlas_results,
 )
 from .virustotal_client import VirusTotalClient
+from .netra_client import NetraClient, NetraClientError
 
 def main() -> int:
     parser = argparse.ArgumentParser(
@@ -89,6 +90,23 @@ def main() -> int:
         "--save",
         action="store_true",
         help="Simpan ringkasan laporan ke SQLite",
+    )
+
+    ai_parser = subparsers.add_parser(
+    "analyze-ai",
+    help="Analyze stored evidence using Netra AI",
+    )
+
+    ai_parser.add_argument(
+        "--domain",
+        required=True,
+        help="Hostname kandidat yang ingin dianalisis",
+    )
+
+    ai_parser.add_argument(
+        "--output",
+        default=None,
+        help="Lokasi file laporan Markdown",
     )
 
     args = parser.parse_args()
@@ -262,6 +280,115 @@ def main() -> int:
         except (ValueError, RuntimeError) as exc:
             print(f"VirusTotal error: {exc}")
             return 1
+
+        return 0
+
+    
+    # Netra AI evidence analysis
+    if args.command == "analyze-ai":
+        if not settings.netra_api_key:
+            print("NETRA_API_KEY belum dikonfigurasi.")
+            return 1
+
+        try:
+            result = get_candidate_details(
+                settings.database_path,
+                args.domain,
+            )
+
+            if result is None:
+                print("Kandidat tidak ditemukan.")
+                return 1
+
+            observations = result["observations"]
+
+            provider_evidence = [
+                item for item in observations
+                if item["source_name"] in ("netlas", "virustotal")
+            ]
+
+            if not provider_evidence:
+                print("Belum ada evidence Netlas/VirusTotal.")
+                return 1
+
+            client = NetraClient(
+                api_key=settings.netra_api_key,
+                base_url=settings.netra_base_url,
+                model=settings.netra_model,
+            )
+
+            report = client.analyze_evidence(
+                args.domain,
+                provider_evidence,
+            )
+
+        except (ValueError, NetraClientError) as exc:
+            print(f"AI analysis gagal: {exc}")
+            return 1
+
+        generated_at = datetime.now(
+            timezone.utc
+        ).astimezone().isoformat(timespec="seconds")
+
+        source_names = sorted({
+            item["source_name"]
+            for item in provider_evidence
+        })
+
+        report_document = f"""# AI Investigation Report
+
+        - Hostname: {args.domain}
+        - Model: {report['model']}
+        - Generated at: {generated_at}
+        - Evidence count: {report['evidence_count']}
+        - Sources: {', '.join(source_names)}
+        - Finish reason: {report['finish_reason']}
+
+        > Laporan ini merupakan analisis bantuan AI,
+        > bukan bukti primer atau keputusan hukum.
+        > Semua temuan memerlukan pemeriksaan manusia.
+
+        ---
+
+        {report['content']}
+        """
+
+        if args.output:
+            output_path = Path(args.output)
+        else:
+            timestamp = datetime.now(
+                timezone.utc
+            ).strftime("%Y%m%dT%H%M%SZ")
+
+            output_path = (
+                Path("output")
+                / f"ai-analysis-{args.domain}-{timestamp}.md"
+            )
+
+        output_path.parent.mkdir(
+            parents=True,
+            exist_ok=True,
+        )
+
+        output_path.write_text(
+            report_document,
+            encoding="utf-8",
+        )
+
+        print("\nAI INVESTIGATION REPORT")
+        print("=" * 45)
+        print(report["content"])
+
+        print("\nREPORT METADATA")
+        print("=" * 45)
+        print(f"Model          : {report['model']}")
+        print(f"Evidence count : {report['evidence_count']}")
+        print(f"Sources        : {', '.join(source_names)}")
+        print(f"Token usage    : {report['usage']}")
+        print(f"Finish reason  : {report['finish_reason']}")
+        if report["finish_reason"] == "length":
+            print("WARNING: Laporan AI kemungkinan terpotong.")
+        print(f"Saved to       : {output_path}")
 
         return 0
     

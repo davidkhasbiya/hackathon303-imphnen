@@ -40,9 +40,13 @@ def add_observation(
             candidate_id = row["id"]
 
         db.execute(
-            """INSERT OR IGNORE INTO observations
-               (candidate_id, source_name, source_url, observed_at, notes)
-               VALUES (?, ?, ?, ?, ?)""",
+            """INSERT INTO observations
+                (candidate_id, source_name, source_url, observed_at, notes)
+                VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT(candidate_id, source_name, source_url)
+                DO UPDATE SET
+                    observed_at = excluded.observed_at,
+                    notes = excluded.notes""",
             (candidate_id, source_name, observation_url, now, notes),
         )
 
@@ -213,6 +217,43 @@ def ingest_netlas_results(
         uri = str(data.get("uri") or "")
         ip = str(data.get("ip") or "")
 
+        http_data = data.get("http", {})
+
+        if not isinstance(http_data, dict):
+            http_data = {}
+
+        title_candidates = [
+            data.get("http.title"),
+            http_data.get("title"),
+            highlight.get("http.title"),
+            highlight.get("title"),
+        ]
+
+        indexed_title = next(
+            (
+                value.strip()
+                for value in title_candidates
+                if isinstance(value, str) and value.strip()
+            ),
+            None,
+        )
+
+        status_candidates = [
+            data.get("http.status_code"),
+            http_data.get("status_code"),
+            highlight.get("http.status_code"),
+        ]
+
+        http_status = next(
+            (
+                value
+                for value in status_candidates
+                if isinstance(value, (int, str))
+                and str(value).strip()
+            ),
+            None,
+        )
+
         source_url = (
             "https://app.netlas.io/api/responses/?"
             + urlencode({"q": query, "start": start})
@@ -224,6 +265,8 @@ def ingest_netlas_results(
             f"result: {result_number}; "
             f"indexed URI: {uri}; "
             f"indexed IP: {ip}; "
+            f"indexed title: {indexed_title or 'not available'}; "
+            f"indexed HTTP status: {http_status or 'not available'}; "
             "classification: UNVERIFIED"
         )
 

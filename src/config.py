@@ -34,7 +34,7 @@ def get_settings() -> Settings:
         netra_api_key=os.getenv("NETRA_API_KEY") or None,
         netra_base_url=os.getenv(
             "NETRA_BASE_URL",
-            "https://api.netra.sh/v1",
+            "https://api.netraruntime.com/v1",
         ).rstrip("/"),
         netra_model=os.getenv(
             "NETRA_MODEL",
